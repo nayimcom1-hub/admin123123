@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MiniDaraz Pro - Firebase Mode</title>
+<style>
+    /* আপনার দেওয়া CSS ঠিক রাখা হয়েছে */
+    *{box-sizing:border-box;font-family:sans-serif}
+    body{margin:0;background:#f4f4f7}
+    header{background:#ff6f00;color:white;padding:15px 5%;display:flex;justify-content:space-between;align-items:center}
+    .logo{font-size:22px;font-weight:bold;cursor:pointer}
+    .search-box{flex:1;margin:0 20px;display:flex}
+    .search-box input{flex:1;padding:10px;border:none;border-radius:5px 0 0 5px}
+    .search-box button{padding:10px;border:none;background:#333;color:white;cursor:pointer}
+    .nav-links a{margin-left:10px;cursor:pointer;font-size:14px;border:1px solid white;padding:5px 10px;border-radius:4px}
+    .menubar{background:white;padding:10px 5%;display:flex;gap:10px;overflow-x:auto}
+    .cat-item{background:#eee;padding:5px 12px;border-radius:20px;cursor:pointer;white-space:nowrap}
+    .cat-item:hover{background:#ff6f00;color:white}
+    .container{padding:20px 5%}
+    .products-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:20px}
+    .card{background:white;padding:15px;border-radius:10px;text-align:center;box-shadow:0 2px 5px rgba(0,0,0,0.1)}
+    .card img{width:100%;height:140px;object-fit:contain}
+    .price{color:#ff6f00;font-weight:bold;display:block;margin:10px 0}
+    .card button{background:#ff6f00;color:white;border:none;padding:8px;width:100%;border-radius:5px;cursor:pointer}
+    .modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.7);justify-content:center;align-items:center;z-index:100}
+    .modal-content{background:white;padding:20px;border-radius:10px;width:320px}
+    .modal-content input{width:100%;padding:10px;margin:5px 0}
+    .main-btn{background:#ff6f00;color:white;border:none;padding:10px;width:100%;margin-top:5px;cursor:pointer}
+    .back-btn{background:#999;color:white;border:none;padding:8px;width:100%;margin-top:5px;cursor:pointer}
+</style>
+</head>
+<body>
+
+<header>
+<div class="logo" onclick="location.reload()">MiniDaraz</div>
+<div class="search-box">
+<input type="text" id="searchInput" placeholder="Search...">
+<button onclick="searchProducts()">Search</button>
+</div>
+<div class="nav-links" id="authLinks">
+<a onclick="openModal('loginModal')">Login</a>
+<a onclick="openModal('signupModal')">Sign Up</a>
+</div>
+</header>
+
+<div class="menubar">
+<div class="cat-item" onclick="filterCat('All')">All</div>
+<div class="cat-item" onclick="filterCat('Electronics')">Electronics</div>
+<div class="cat-item" onclick="filterCat('Fashion')">Fashion</div>
+<div class="cat-item" onclick="filterCat('Beauty')">Beauty</div>
+</div>
+
+<div class="container">
+<h3 id="catTitle">All Products</h3>
+<div class="products-grid" id="displayArea">Loading...</div>
+</div>
+
+<div id="signupModal" class="modal">
+<div class="modal-content">
+<h3>Sign Up</h3>
+<input type="text" id="sName" placeholder="Name">
+<input type="email" id="sEmail" placeholder="Email">
+<input type="password" id="sPass" placeholder="Password">
+<button class="main-btn" onclick="handleSignup()">Create</button>
+<button class="back-btn" onclick="closeModal('signupModal')">Back</button>
+</div>
+</div>
+
+<div id="loginModal" class="modal">
+<div class="modal-content">
+<h3>Login</h3>
+<input type="email" id="lEmail" placeholder="Email">
+<input type="password" id="lPass" placeholder="Password">
+<button class="main-btn" onclick="handleLogin()">Login</button>
+<button class="back-btn" onclick="closeModal('loginModal')">Back</button>
+</div>
+</div>
+
+<div id="buyerModal" class="modal">
+<div class="modal-content">
+<h3>Confirm Order</h3>
+<p id="pInfo" style="font-size:12px;color:gray"></p>
+<input type="text" id="bName" placeholder="Full Name">
+<input type="text" id="bAddress" placeholder="Address">
+<input type="text" id="bPhone" placeholder="Phone Number">
+<button class="main-btn" onclick="confirmOrder()">Confirm Order</button>
+<button class="back-btn" onclick="closeModal('buyerModal')">Back</button>
+</div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, onValue, push, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    // ১. আপনার Firebase কনফিগ এখানে বসান
+    const firebaseConfig = {
+  apiKey: "AIzaSyCkYMVn0Jh4Oo8Mgm8WyVAOVe65lSLGeks",
+  authDomain: "barrahms-app.firebaseapp.com",
+  projectId: "barrahms-app",
+  storageBucket: "barrahms-app.firebasestorage.app",
+  messagingSenderId: "886499355529",
+  appId: "1:886499355529:web:051977ab95fdc3d9b5cf58",
+  measurementId: "G-34HG0VVZFY"
+};
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let allProducts = [];
+    let currentUser = JSON.parse(localStorage.getItem('loggedUser'));
+    let selectedItem = null;
+
+    // ২. Firebase থেকে প্রোডাক্ট নিয়ে আসা
+    onValue(ref(db, 'products'), (snapshot) => {
+        const data = snapshot.val();
+        allProducts = data ? Object.values(data) : [];
+        render(allProducts);
+    });
+
+    window.render = function(list) {
+        const area = document.getElementById("displayArea");
+        area.innerHTML = list.length > 0 ? "" : "No products found.";
+        list.forEach(p => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.innerHTML = `
+                <img src="${p.img}">
+                <h4>${p.name}</h4>
+                <span class="price">$${p.price}</span>
+                <button onclick="openOrderForm('${p.name}', ${p.price})">Add to Cart</button>`;
+            area.appendChild(card);
+        });
+    }
+
+    // ৩. বাটন ফাংশনগুলো window এর সাথে যুক্ত করা (যাতে onclick কাজ করে)
+    window.openModal = (id) => document.getElementById(id).style.display = "flex";
+    window.closeModal = (id) => document.getElementById(id).style.display = "none";
+
+    window.handleSignup = () => {
+        const user = { name: sName.value, email: sEmail.value, pass: sPass.value };
+        if(!user.name || !user.email || !user.pass) return alert("Fill all fields");
+        localStorage.setItem(user.email, JSON.stringify(user));
+        alert("Account Created");
+        closeModal("signupModal");
+    };
+
+    window.handleLogin = () => {
+        const user = JSON.parse(localStorage.getItem(lEmail.value));
+        if(user && user.pass === lPass.value){
+            currentUser = user;
+            localStorage.setItem('loggedUser', JSON.stringify(user));
+            location.reload();
+        } else alert("Wrong Email or Password");
+    };
+
+    window.logout = () => {
+        localStorage.removeItem('loggedUser');
+        location.reload();
+    };
+
+    window.searchProducts = () => {
+        const term = document.getElementById("searchInput").value.toLowerCase();
+        render(allProducts.filter(p => p.name.toLowerCase().includes(term)));
+    };
+
+    window.filterCat = (cat) => {
+        document.getElementById("catTitle").innerText = cat;
+        render(cat === "All" ? allProducts : allProducts.filter(p => p.category === cat));
+    };
+
+    window.openOrderForm = (name, price) => {
+        if(!currentUser) return alert("Please Login First!");
+        selectedItem = { name, price };
+        document.getElementById("pInfo").innerText = "Ordering: " + name + " ($" + price + ")";
+        openModal("buyerModal");
+    };
+
+    window.confirmOrder = () => {
+        const orderData = {
+            product: selectedItem.name,
+            price: selectedItem.price,
+            buyerName: bName.value,
+            address: bAddress.value,
+            phone: bPhone.value,
+            buyerEmail: currentUser.email,
+            date: new Date().toLocaleString()
+        };
+        if(!orderData.buyerName || !orderData.address || !orderData.phone) return alert("Fill all details");
+        
+        // Firebase-এ অর্ডার সেভ করা
+        push(ref(db, 'orders'), orderData).then(() => {
+            alert("Order Success! Product: " + selectedItem.name);
+            closeModal("buyerModal");
+        });
+    };
+
+    // লগইন থাকলে UI আপডেট
+    if(currentUser) {
+        document.getElementById("authLinks").innerHTML = `Hi ${currentUser.name} | <a onclick="logout()">Logout</a>`;
+    }
+</script>
+
+</body>
+</html>
